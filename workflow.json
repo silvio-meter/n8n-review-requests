@@ -1,0 +1,411 @@
+{
+  "name": "Recenzije - zahtjevi",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -180
+      ],
+      "id": "2baee8a9-1ffa-480a-8898-0fa630fbcdb0",
+      "name": "Manual Trigger"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 10,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "664068cd-722d-4a50-92ed-53e8c3daaabe",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Recenzije"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        260,
+        0
+      ],
+      "id": "af6b6728-2c72-436c-9673-f5e8c378e295",
+      "name": "Ucitaj poslove",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const BUSINESS_NAME = 'YOUR_BUSINESS_NAME';\nconst REVIEW_LINK = 'YOUR_GOOGLE_REVIEW_LINK';\nconst DANA_OD = 1;\nconst DANA_DO = 3;\nconst TIME_ZONE = 'Europe/Zagreb';\n\nfunction asText(value) {\n  if (value === undefined || value === null) return '';\n  return String(value).trim();\n}\n\nfunction resolveNowDate() {\n  if (typeof $now !== 'undefined' && $now) {\n    if (typeof $now.setZone === 'function') {\n      const zoned = $now.setZone(TIME_ZONE);\n      if (zoned && typeof zoned.toJSDate === 'function') {\n        return zoned.toJSDate();\n      }\n    }\n    if ($now instanceof Date) return $now;\n  }\n  return new Date();\n}\n\nfunction todayInZagreb(dateObj) {\n  const parts = new Intl.DateTimeFormat('en-CA', {\n    timeZone: TIME_ZONE,\n    year: 'numeric',\n    month: '2-digit',\n    day: '2-digit',\n  }).formatToParts(dateObj);\n  const get = (type) => {\n    const part = parts.find((item) => item.type === type);\n    return part ? part.value : '';\n  };\n  return get('year') + '-' + get('month') + '-' + get('day');\n}\n\nfunction parseDateIso(value) {\n  const text = asText(value).replace(/\\.$/, '');\n  if (!text) return '';\n  if (/^\\d{4}-\\d{2}-\\d{2}/.test(text)) return text.slice(0, 10);\n  const match = text.match(/^(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})$/);\n  if (match) {\n    return match[3] + '-' + match[2].padStart(2, '0') + '-' + match[1].padStart(2, '0');\n  }\n  return '';\n}\n\nfunction formatDateHr(iso) {\n  const match = String(iso).match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);\n  if (!match) return iso;\n  return match[3] + '.' + match[2] + '.' + match[1] + '.';\n}\n\nfunction daysBetween(isoPast, isoToday) {\n  const a = String(isoPast).match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);\n  const b = String(isoToday).match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);\n  if (!a || !b) return null;\n  const utcA = Date.UTC(Number(a[1]), Number(a[2]) - 1, Number(a[3]));\n  const utcB = Date.UTC(Number(b[1]), Number(b[2]) - 1, Number(b[3]));\n  return Math.round((utcB - utcA) / 86400000);\n}\n\nfunction isValidEmail(value) {\n  const email = asText(value);\n  if (!email) return false;\n  return /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$/.test(email);\n}\n\nfunction buildRequest(fields) {\n  const datumHr = formatDateHr(fields.datum_usluge);\n  const subject = 'Vaše mišljenje nam je važno';\n  const body = [\n    'Poštovani/poštovana ' + fields.ime_klijenta + ',',\n    '',\n    'zahvaljujemo na ukazanom povjerenju. Nedavno smo za Vas obavili uslugu: ' + fields.usluga + ' (' + datumHr + ').',\n    '',\n    'Ako ste zadovoljni, molimo Vas da ostavite kratku recenziju na Googleu. To nam pomaže da i drugi klijenti lakše pronađu naš rad:',\n    '',\n    REVIEW_LINK,\n    '',\n    'Ako nešto nije bilo kako treba, odgovorite na ovu poruku pa ćemo to ispraviti.',\n    '',\n    'Srdačan pozdrav,',\n    BUSINESS_NAME,\n  ].join('\\n');\n  return { subject, body };\n}\n\nconst today = todayInZagreb(resolveNowDate());\nconst results = [];\n\nfor (const item of $input.all()) {\n  const row = item.json || {};\n  const fields = {\n    id_posla: asText(row.id_posla),\n    ime_klijenta: asText(row.ime_klijenta),\n    email: asText(row.email),\n    datum_usluge: parseDateIso(row.datum_usluge),\n    usluga: asText(row.usluga),\n    recenzija_poslana: asText(row.recenzija_poslana).toUpperCase(),\n    vrijeme_slanja: asText(row.vrijeme_slanja),\n    napomena: asText(row.napomena),\n  };\n\n  if (!fields.id_posla && !fields.datum_usluge) {\n    continue;\n  }\n\n  const alreadyHandled = fields.recenzija_poslana === 'DA' || fields.recenzija_poslana === 'ZA PROVJERU';\n  const elapsed = daysBetween(fields.datum_usluge, today);\n  const inWindow = elapsed !== null && elapsed >= DANA_OD && elapsed <= DANA_DO;\n  if (!inWindow || alreadyHandled) {\n    continue;\n  }\n\n  const kontaktValjan = isValidEmail(fields.email);\n  let razlogProvjere = '';\n  let predmet = '';\n  let poruka = '';\n\n  if (kontaktValjan) {\n    const request = buildRequest(fields);\n    predmet = request.subject;\n    poruka = request.body;\n  } else {\n    razlogProvjere = fields.email ? 'Nije ispravan email' : 'Nedostaje email';\n  }\n\n  results.push({\n    json: {\n      ...fields,\n      danas: today,\n      dana_od_usluge: elapsed,\n      kontakt_valjan: kontaktValjan,\n      razlog_provjere: razlogProvjere,\n      predmet: predmet,\n      poruka: poruka,\n    },\n  });\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        0
+      ],
+      "id": "043a3cef-198b-41e4-ace4-f5a1ddd5ac08",
+      "name": "Filtriraj za recenziju"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9c1711ea-e05e-4e32-b643-3774cc79a348",
+              "leftValue": "={{ $json.kontakt_valjan }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        860,
+        0
+      ],
+      "id": "112e174a-04fe-4a78-9daa-2230ed7b986d",
+      "name": "Ima li valjan email?"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Filtriraj za recenziju').item.json.email }}",
+        "subject": "={{ $('Filtriraj za recenziju').item.json.predmet }}",
+        "emailType": "text",
+        "message": "={{ $('Filtriraj za recenziju').item.json.poruka }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1140,
+        -180
+      ],
+      "id": "fa2f8701-4d6b-4439-b235-b6490ee9a05b",
+      "name": "Posalji zahtjev",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Recenzije"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id_posla": "={{ $('Filtriraj za recenziju').item.json.id_posla }}",
+            "recenzija_poslana": "DA",
+            "vrijeme_slanja": "={{ $now.setZone('Europe/Zagreb').toFormat('yyyy-MM-dd HH:mm:ss') }}"
+          },
+          "matchingColumns": [
+            "id_posla"
+          ],
+          "schema": [
+            {
+              "id": "id_posla",
+              "displayName": "id_posla",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "recenzija_poslana",
+              "displayName": "recenzija_poslana",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vrijeme_slanja",
+              "displayName": "vrijeme_slanja",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1420,
+        -180
+      ],
+      "id": "ef6986d3-689f-4a12-9f56-b55c5dfb8b4b",
+      "name": "Oznaci kao poslano",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR_OWNER_EMAIL",
+        "subject": "=Zahtjev za recenziju nije poslan: {{ $('Filtriraj za recenziju').item.json.id_posla }} {{ $('Filtriraj za recenziju').item.json.ime_klijenta }}",
+        "emailType": "text",
+        "message": "=Zahtjev za recenziju nije poslan jer email nije ispravan ili nedostaje.\n\nID posla: {{ $('Filtriraj za recenziju').item.json.id_posla }}\nIme: {{ $('Filtriraj za recenziju').item.json.ime_klijenta }}\nUsluga: {{ $('Filtriraj za recenziju').item.json.usluga }}\nDatum usluge: {{ $('Filtriraj za recenziju').item.json.datum_usluge }}\nEmail: {{ $('Filtriraj za recenziju').item.json.email }}\nRazlog: {{ $('Filtriraj za recenziju').item.json.razlog_provjere }}\n",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1140,
+        180
+      ],
+      "id": "18b61eed-d122-4e94-ab1e-fef13225065b",
+      "name": "Obavijest za provjeru",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Recenzije"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id_posla": "={{ $('Filtriraj za recenziju').item.json.id_posla }}",
+            "recenzija_poslana": "ZA PROVJERU",
+            "napomena": "Nedostaje ili nije ispravan email"
+          },
+          "matchingColumns": [
+            "id_posla"
+          ],
+          "schema": [
+            {
+              "id": "id_posla",
+              "displayName": "id_posla",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "recenzija_poslana",
+              "displayName": "recenzija_poslana",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "napomena",
+              "displayName": "napomena",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1420,
+        180
+      ],
+      "id": "eb7a7ea9-4fc9-4faf-96a1-89c3ee66e636",
+      "name": "Oznaci za provjeru",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Ucitaj poslove",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Ucitaj poslove",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ucitaj poslove": {
+      "main": [
+        [
+          {
+            "node": "Filtriraj za recenziju",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtriraj za recenziju": {
+      "main": [
+        [
+          {
+            "node": "Ima li valjan email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ima li valjan email?": {
+      "main": [
+        [
+          {
+            "node": "Posalji zahtjev",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Obavijest za provjeru",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Posalji zahtjev": {
+      "main": [
+        [
+          {
+            "node": "Oznaci kao poslano",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obavijest za provjeru": {
+      "main": [
+        [
+          {
+            "node": "Oznaci za provjeru",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Zagreb"
+  }
+}

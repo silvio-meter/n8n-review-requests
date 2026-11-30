@@ -1,0 +1,6 @@
+id_posla,ime_klijenta,email,datum_usluge,usluga,recenzija_poslana,vrijeme_slanja,napomena
+R-001,Ana Horvat,ana.horvat@example.com,2026-11-29,Izrada web stranice,NE,,PRIMJER / TESTNI PODACI
+R-002,Marko Kovačević,marko.kovacevic@example.com,2026-11-27,Postava automatizacije upita,NE,,PRIMJER / TESTNI PODACI
+R-003,Ivana Petrović,ivana.petrovic@example.com,2026-11-28,Redizajn postojeće stranice,DA,2026-11-29 10:00:00,PRIMJER / TESTNI PODACI
+R-004,Petar Babić,nije-email,2026-11-28,Održavanje WordPress stranice,NE,,PRIMJER / TESTNI PODACI
+R-005,Luka Novak,luka.novak@example.com,2026-11-30,Savjetovanje o webu,NE,,PRIMJER / TESTNI PODACI
