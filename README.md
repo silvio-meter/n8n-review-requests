@@ -1,5 +1,7 @@
 # Traženje recenzija za male obrte (n8n) / Review Requests for Small Businesses (n8n)
 
+> Part of my broader [n8n Automation Portfolio (8 production-grade workflows)](https://github.com/silvio-meter/n8n-portfolio).
+
 Samostalni n8n workflow koji nekoliko dana nakon obavljenog posla pošalje pristojan poziv na Google recenziju. Čita retke iz Google tablice, šalje poruku klijentu preko Gmaila i rezultat upisuje u isti redak, tako da se nikome ne šalje dvaput.
 
 Ako za posao u zadanom roku nema ispravnog emaila, workflow ne nagađa. Javi vlasniku i redak označi s `ZA PROVJERU` da to netko pregleda.
